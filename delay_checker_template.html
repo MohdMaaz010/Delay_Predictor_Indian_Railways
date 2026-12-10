@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Train Delay Checker</title>
+<style>
+:root{
+  --bg:#f6f7f9; --card:#ffffff; --text:#1b1f24; --muted:#5d6672; --line:#dfe3e8;
+  --accent:#1f6feb; --good:#1a7f37; --warn:#9a6700; --bad:#cf222e; --bar:#c9d6ee; --hl:#eef4ff;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#0f1318; --card:#171c23; --text:#e6e9ee; --muted:#9aa4b2; --line:#2a313b;
+    --accent:#5aa2ff; --good:#3fb950; --warn:#d29922; --bad:#ff7b72; --bar:#2b3b5c; --hl:#1b2638;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);
+  font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:860px;margin:0 auto;padding:24px 16px 56px}
+h1{font-size:1.6rem;margin:0 0 4px}
+h2{font-size:1.15rem;margin:0 0 2px}
+.sub{color:var(--muted);margin:0 0 20px;font-size:.92rem}
+.tabs{display:flex;gap:8px;margin-bottom:16px}
+.tabs button{flex:1;padding:10px 14px;border:1px solid var(--line);background:var(--card);color:var(--text);
+  border-radius:10px;font:inherit;font-weight:600;cursor:pointer}
+.tabs button[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+label{display:block;font-weight:600;font-size:.9rem;margin-bottom:6px}
+label small{font-weight:400;color:var(--muted)}
+input,select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;
+  background:var(--bg);color:var(--text);font:inherit}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+@media (max-width:560px){.row{grid-template-columns:1fr}}
+.out{margin-top:18px}
+.hint{color:var(--muted);margin:0}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}
+.card{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--bg)}
+.card .k{font-size:.78rem;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.card .v{font-size:1.35rem;font-weight:700;margin-top:2px}
+.card .s{font-size:.8rem;color:var(--muted)}
+.good{color:var(--good)} .warn{color:var(--warn)} .bad{color:var(--bad)}
+.note{font-size:.85rem;color:var(--muted);margin:8px 0}
+.alert{border:1px solid var(--warn);border-radius:10px;padding:10px 12px;margin:10px 0}
+.tablewrap{overflow-x:auto;margin-top:8px}
+table{border-collapse:collapse;width:100%;min-width:560px;font-size:.92rem}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:.78rem;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+tr.hl td{background:var(--hl)}
+.barcell{width:26%}
+.bar{height:8px;border-radius:4px;background:var(--bar);min-width:2px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.chip{padding:6px 10px;border:1px solid var(--line);border-radius:999px;background:var(--bg);
+  color:var(--text);font:inherit;font-size:.9rem;cursor:pointer}
+.btn{padding:8px 12px;border:1px solid var(--accent);border-radius:10px;background:transparent;
+  color:var(--accent);font:inherit;font-weight:600;cursor:pointer}
+footer{margin-top:20px;font-size:.82rem;color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+  <h1>Train delay checker</h1>
+  <p class="sub" id="meta"></p>
+
+  <div class="tabs" role="tablist">
+    <button id="tab-train" role="tab" aria-selected="true">By train</button>
+    <button id="tab-station" role="tab" aria-selected="false">By station</button>
+  </div>
+
+  <section class="panel" id="pane-train">
+    <label for="train">Train number</label>
+    <input id="train" list="trainlist" placeholder="e.g. 12277" autocomplete="off" inputmode="numeric">
+    <datalist id="trainlist"></datalist>
+    <div class="row">
+      <div><label for="from">From <small>(optional)</small></label><select id="from"></select></div>
+      <div><label for="to">To <small>(optional)</small></label><select id="to"></select></div>
+    </div>
+    <div class="out" id="train-out" aria-live="polite"></div>
+  </section>
+
+  <section class="panel" id="pane-station" hidden>
+    <label for="station">Station <small>(code or name)</small></label>
+    <input id="station" list="stationlist" placeholder="e.g. KGP or Kharagpur" autocomplete="off">
+    <datalist id="stationlist"></datalist>
+    <div class="out" id="station-out" aria-live="polite"></div>
+  </section>
+
+  <footer id="foot"></footer>
+</main>
+
+<script>
+const DATA = /*__DATA__*/null;
+
+const $ = id => document.getElementById(id);
+function el(tag, cls, text){
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+// stop record: [code, runs, mean, median, p90, late%, departureBased]
+const C = 0, N = 1, MEAN = 2, MED = 3, P90 = 4, LATE = 5, DEP = 6;
+
+function fmt(m){
+  if (m === null || m === undefined || isNaN(m)) return "n/a";
+  const r = Math.round(Math.abs(m));
+  if (r === 0) return "On time";
+  const t = r >= 60 ? Math.floor(r / 60) + " h" + (r % 60 ? " " + (r % 60) + " min" : "") : r + " min";
+  return t + (m < 0 ? " early" : " late");
+}
+function sev(m){ return m < 5 ? "good" : (m <= 15 ? "warn" : "bad"); }
+function stName(code){ const s = DATA.stations[code]; return s ? s[0] : code; }
+function pct(x){ return (Math.round(x * 10) / 10) + "%"; }
+
+function card(k, v, s, cls){
+  const c = el("div", "card");
+  c.append(el("div", "k", k));
+  c.append(el("div", "v" + (cls ? " " + cls : ""), v));
+  if (s) c.append(el("div", "s", s));
+  return c;
+}
+
+function stopsTable(rows, fromC, toC){
+  const wrap = el("div", "tablewrap");
+  const t = el("table");
+  const head = el("tr");
+  [["Stop", ""], ["Avg delay", "num"], ["Typical", "num"], ["Late > " + DATA.meta.late_min + " min", "num"],
+   ["Runs", "num"], ["", "barcell"]].forEach(h => head.append(Object.assign(el("th", h[1], h[0]))));
+  t.append(head);
+  const maxv = Math.max(1, ...rows.map(r => Math.max(0, r[MEAN])));
+  rows.forEach(r => {
+    const tr = el("tr", (r[C] === fromC || r[C] === toC) ? "hl" : "");
+    tr.append(el("td", "", r[C] + " · " + stName(r[C]) + (r[DEP] ? " (departure)" : "")));
+    tr.append(el("td", "num " + sev(r[MEAN]), fmt(r[MEAN])));
+    tr.append(el("td", "num", fmt(r[MED])));
+    tr.append(el("td", "num", pct(r[LATE])));
+    tr.append(el("td", "num", String(r[N])));
+    const b = el("td", "barcell"); const bar = el("div", "bar");
+    bar.style.width = Math.max(2, Math.min(100, Math.max(0, r[MEAN]) / maxv * 100)) + "%";
+    b.append(bar); tr.append(b);
+    t.append(tr);
+  });
+  wrap.append(t);
+  return wrap;
+}
+
+// ---------------- By train ----------------
+function fillStops(){
+  const t = DATA.trains[$("train").value.trim()];
+  const f = $("from"), to = $("to");
+  f.replaceChildren(new Option("Any / not specified", ""));
+  to.replaceChildren(new Option("Any / not specified", ""));
+  if (t) t.s.forEach(s => {
+    const label = s[C] + " · " + stName(s[C]);
+    f.add(new Option(label, s[C])); to.add(new Option(label, s[C]));
+  });
+}
+
+function renderTrain(){
+  const out = $("train-out"); out.replaceChildren();
+  const v = $("train").value.trim();
+  if (!v){ out.append(el("p", "hint", "Enter a train number to see how late it usually runs. Pick a source and destination to narrow it down.")); return; }
+  const t = DATA.trains[v];
+  if (!t){
+    const m = Object.keys(DATA.trains).filter(k => k.startsWith(v)).slice(0, 8);
+    if (!m.length){ out.append(el("p", "hint", "No train with that number in this dataset.")); return; }
+    out.append(el("p", "hint", "Did you mean:"));
+    const chips = el("div", "chips");
+    m.forEach(k => { const b = el("button", "chip", k + " · " + DATA.trains[k].n); b.onclick = () => { $("train").value = k; fillStops(); renderTrain(); }; chips.append(b); });
+    out.append(chips); return;
+  }
+  const stops = t.s, fromC = $("from").value, toC = $("to").value;
+  const i0 = fromC ? stops.findIndex(s => s[C] === fromC) : -1;
+  const i1 = toC ? stops.findIndex(s => s[C] === toC) : -1;
+
+  out.append(el("h2", "", v + " · " + t.n));
+  out.append(el("p", "note", "Route: " + stName(stops[0][C]) + " → " + stName(stops[stops.length - 1][C]) + " · " + stops.length + " stops with data"));
+
+  if (fromC && toC && i0 >= i1){
+    const a = el("div", "alert");
+    a.append(el("span", "", fromC + " does not come before " + toC + " on this train's route. "));
+    const b = el("button", "btn", "Swap them");
+    b.onclick = () => { $("from").value = toC; $("to").value = fromC; renderTrain(); };
+    a.append(b); out.append(a); return;
+  }
+
+  let focus, rows, label;
+  if (i1 >= 0){ focus = stops[i1]; rows = i0 >= 0 ? stops.slice(i0, i1 + 1) : stops.slice(0, i1 + 1); label = "at " + stName(focus[C]); }
+  else if (i0 >= 0){ focus = stops[i0]; rows = stops.slice(i0); label = "at " + stName(focus[C]); }
+  else { focus = stops[stops.length - 1]; rows = stops; label = "at the last stop (" + stName(focus[C]) + ")"; }
+
+  const cards = el("div", "cards");
+  cards.append(card("Average delay " + label, fmt(focus[MEAN]), "mean of " + focus[N] + " runs", sev(focus[MEAN])));
+  cards.append(card("Typical (median)", fmt(focus[MED]), "half of runs are better than this"));
+  cards.append(card("Late > " + DATA.meta.late_min + " min", pct(focus[LATE]), "share of runs"));
+  cards.append(card("Bad days (90th pct.)", fmt(focus[P90]), "1 run in 10 is worse"));
+  if (i0 >= 0 && i1 >= 0){
+    const d = stops[i1][MEAN] - stops[i0][MEAN];
+    const txt = Math.abs(d) < 0.5 ? "No change" : (d > 0 ? "+" + Math.round(d) + " min gained" : Math.round(-d) + " min recovered");
+    cards.append(card("Between " + fromC + " and " + toC, txt, "difference of the two averages"));
+  }
+  out.append(cards);
+  if (focus[N] < 5) out.append(el("p", "alert", "Only " + focus[N] + " runs recorded here, so treat this average with caution."));
+  if (focus[DEP]) out.append(el("p", "note", "This stop has no arrival time (usually the origin), so departure delay is shown."));
+
+  if (i0 < 0 && i1 < 0){
+    let sw = 0, sn = 0; stops.forEach(s => { sw += s[MEAN] * s[N]; sn += s[N]; });
+    out.append(el("p", "note", "Across all stops of this train, the average delay is " + fmt(sw / sn) + "."));
+  }
+  out.append(stopsTable(rows, fromC, toC));
+}
+
+// ---------------- By station ----------------
+let STN_TRAINS = {};
+function buildStationIndex(){
+  Object.entries(DATA.trains).forEach(([tn, t]) => t.s.forEach(s => {
+    (STN_TRAINS[s[C]] = STN_TRAINS[s[C]] || []).push([tn, t.n, s[N], s[MEAN]]);
+  }));
+}
+function resolveStation(q){
+  const up = q.toUpperCase();
+  if (DATA.stations[up]) return [up];
+  const lo = q.toLowerCase();
+  const exact = Object.keys(DATA.stations).filter(k => DATA.stations[k][0].toLowerCase() === lo);
+  if (exact.length) return exact;
+  return Object.keys(DATA.stations).filter(k => DATA.stations[k][0].toLowerCase().includes(lo)).slice(0, 10);
+}
+
+function renderStation(){
+  const out = $("station-out"); out.replaceChildren();
+  const q = $("station").value.trim();
+  if (!q){ out.append(el("p", "hint", "Enter a station code (for example KGP) or part of its name.")); return; }
+  const m = resolveStation(q);
+  if (!m.length){ out.append(el("p", "hint", "No matching station in this dataset.")); return; }
+  if (m.length > 1){
+    out.append(el("p", "hint", "Several matches, pick one:"));
+    const chips = el("div", "chips");
+    m.forEach(k => { const b = el("button", "chip", k + " · " + DATA.stations[k][0]); b.onclick = () => { $("station").value = k; renderStation(); }; chips.append(b); });
+    out.append(chips); return;
+  }
+  const code = m[0], s = DATA.stations[code];     // [name, runs, mean, median, p90, late%]
+  out.append(el("h2", "", code + " · " + s[0]));
+  const cards = el("div", "cards");
+  cards.append(card("Average arrival delay", fmt(s[2]), "mean of " + s[1] + " arrivals", sev(s[2])));
+  cards.append(card("Typical (median)", fmt(s[3]), "half of arrivals are better"));
+  cards.append(card("Late > " + DATA.meta.late_min + " min", pct(s[5]), "share of arrivals"));
+  cards.append(card("Bad days (90th pct.)", fmt(s[4]), "1 arrival in 10 is worse"));
+  const tl = STN_TRAINS[code] || [];
+  cards.append(card("Trains stopping here", String(tl.length), "in this dataset"));
+  out.append(cards);
+
+  const worst = tl.filter(x => x[2] >= 3).sort((a, b) => b[3] - a[3]).slice(0, 10);
+  if (worst.length){
+    out.append(el("p", "note", "Trains that usually arrive most late here (at least 3 recorded arrivals):"));
+    const wrap = el("div", "tablewrap"), t = el("table"), h = el("tr");
+    [["Train", ""], ["Avg delay", "num"], ["Runs", "num"]].forEach(x => h.append(el("th", x[1], x[0])));
+    t.append(h);
+    worst.forEach(x => { const tr = el("tr"); tr.append(el("td", "", x[0] + " · " + x[1]));
+      tr.append(el("td", "num " + sev(x[3]), fmt(x[3]))); tr.append(el("td", "num", String(x[2]))); t.append(tr); });
+    wrap.append(t); out.append(wrap);
+  }
+}
+
+// ---------------- Wiring ----------------
+function showTab(which){
+  const isTrain = which === "train";
+  $("pane-train").hidden = !isTrain; $("pane-station").hidden = isTrain;
+  $("tab-train").setAttribute("aria-selected", String(isTrain));
+  $("tab-station").setAttribute("aria-selected", String(!isTrain));
+}
+
+function init(){
+  if (!DATA){
+    document.querySelector("main").replaceChildren(el("p", "alert", "No data is embedded in this page. Run build_delay_app.py to generate delay_checker.html from your CSV."));
+    return;
+  }
+  $("meta").textContent = "Average arrival delay per train and station, from " + DATA.meta.rows.toLocaleString() +
+    " arrival records (" + DATA.meta.period + ").";
+  $("foot").textContent = "Delay = actual minus scheduled arrival. " +
+    (DATA.meta.clip_early ? "Early arrivals are counted as 0. " : "Early arrivals count as negative delay. ") +
+    "Averages describe past runs and are not a forecast for a specific day.";
+
+  const tl = $("trainlist");
+  Object.keys(DATA.trains).sort().forEach(k => { const o = document.createElement("option"); o.value = k; o.label = DATA.trains[k].n; tl.append(o); });
+  const sl = $("stationlist");
+  Object.keys(DATA.stations).sort().forEach(k => { const o = document.createElement("option"); o.value = k; o.label = DATA.stations[k][0]; sl.append(o); });
+  buildStationIndex(); fillStops(); renderTrain(); renderStation();
+
+  $("tab-train").onclick = () => showTab("train");
+  $("tab-station").onclick = () => showTab("station");
+  $("train").addEventListener("input", () => { fillStops(); renderTrain(); });
+  $("from").addEventListener("change", renderTrain);
+  $("to").addEventListener("change", renderTrain);
+  $("station").addEventListener("input", renderStation);
+}
+init();
+</script>
+</body>
+</html>

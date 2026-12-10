@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Spot Your Train — Route, Distance &amp; Delay Enquiry</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-badge" aria-hidden="true">IR</div>
+        <div>
+          <h1>Spot Your Train <span class="brand-tag">Rail Enquiry</span></h1>
+          <p class="brand-sub">Live Running Status, Station Distances &amp; Historical Delay Analytics</p>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div class="meta-pills" id="meta-pills">
+          <span class="pill">Loading...</span>
+        </div>
+        <button type="button" class="btn-upload-pill" id="open-delay-modal">
+          <span class="dot" id="delay-dot"></span>
+          <span id="delay-pill-text">Historical Delay Data</span>
+        </button>
+      </div>
+    </div>
+    <div class="rail-stripe" aria-hidden="true"></div>
+  </header>
+
+  <main class="container">
+    <nav class="nav-tabs" role="tablist" aria-label="Enquiry modes">
+      <button type="button" class="nav-tab active" role="tab" aria-selected="true" data-tab="spot">
+        <span class="tab-title">Spot Your Train</span>
+        <span class="tab-desc">Live delay, past avg delay, stations &amp; distance</span>
+      </button>
+      <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab="station">
+        <span class="tab-title">Station Board &amp; Connections</span>
+        <span class="tab-desc">Search by station name, trains &amp; connected stops</span>
+      </button>
+      <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab="between">
+        <span class="tab-title">Trains &amp; Distance Between Stations</span>
+        <span class="tab-desc">Direct trains + shortest rail path</span>
+      </button>
+    </nav>
+
+    <div id="delay-notice" class="notice-banner" hidden>
+      <div>
+        <strong>Historical delay CSV not loaded:</strong>
+        Load a historical delay dataset to compare past average delays alongside live running status.
+        <button type="button" class="link-btn" id="notice-upload-btn">Upload a delay CSV</button>
+      </div>
+      <button type="button" class="icon-close" id="dismiss-notice" title="Dismiss">&times;</button>
+    </div>
+
+    <!-- ==================== TAB 1: SPOT YOUR TRAIN ==================== -->
+    <section id="tab-spot" class="tab-pane">
+      <div class="search-card">
+        <div class="search-grid">
+          <div class="field autocomplete-wrap">
+            <label for="train-input">Train Number or Name</label>
+            <div class="input-group">
+              <input id="train-input" type="text" placeholder="Enter train number (e.g. 12002, 12303) or name..." autocomplete="off">
+              <button type="button" class="btn-clear" id="clear-train" title="Clear train" hidden>&times;</button>
+            </div>
+            <div id="train-dropdown" class="autocomplete-list" hidden></div>
+          </div>
+
+          <div class="field">
+            <label for="spot-from">Source Station <small>(stops on this train)</small></label>
+            <select id="spot-from" disabled>
+              <option value="">Select a train first...</option>
+            </select>
+          </div>
+
+          <div class="swap-col">
+            <button type="button" class="btn-swap" id="swap-spot" title="Swap Source &amp; Destination" disabled>&#8646;</button>
+          </div>
+
+          <div class="field">
+            <label for="spot-to">Destination Station <small>(stops on this train)</small></label>
+            <select id="spot-to" disabled>
+              <option value="">Select a train first...</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="quick-bar" id="quick-trains">
+          <span class="quick-label">Quick pick:</span>
+        </div>
+      </div>
+
+      <div id="spot-result" class="result-area">
+        <div class="empty-state">
+          <h2>Enter a Train Number to Check Live &amp; Past Delays</h2>
+          <p>Only the stations that the selected train passes through will appear in the Source and Destination dropdowns, showing distance, live running delay, and historical average delay.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: STATION BOARD & CONNECTIONS ==================== -->
+    <section id="tab-station" class="tab-pane" hidden>
+      <div class="search-card">
+        <div class="field autocomplete-wrap">
+          <label for="station-input">Station Name or Code</label>
+          <div class="input-group">
+            <input id="station-input" type="text" placeholder="Type station name (e.g. Howrah, Patna, New Delhi) or code (e.g. HWH)..." autocomplete="off">
+            <button type="button" class="btn-clear" id="clear-station" title="Clear station" hidden>&times;</button>
+          </div>
+          <div id="station-dropdown" class="autocomplete-list" hidden></div>
+        </div>
+      </div>
+
+      <div id="station-result" class="result-area">
+        <div class="empty-state">
+          <h2>Search Any Railway Station by Name or Code</h2>
+          <p>View the station's Railway Zone, all passing trains, and directly connected stations.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: BETWEEN STATIONS ==================== -->
+    <section id="tab-between" class="tab-pane" hidden>
+      <div class="search-card">
+        <div class="between-grid">
+          <div class="field autocomplete-wrap">
+            <label for="between-from-input">From Station <small>(Name or Code)</small></label>
+            <input id="between-from-input" type="text" placeholder="e.g. Howrah or HWH" autocomplete="off">
+            <input id="between-from-code" type="hidden">
+            <div id="between-from-dropdown" class="autocomplete-list" hidden></div>
+          </div>
+
+          <div class="swap-col">
+            <button type="button" class="btn-swap" id="swap-between" title="Swap stations">&#8646;</button>
+          </div>
+
+          <div class="field autocomplete-wrap">
+            <label for="between-to-input">To Station <small>(Name or Code)</small></label>
+            <input id="between-to-input" type="text" placeholder="e.g. Prayagraj or PRYJ" autocomplete="off">
+            <input id="between-to-code" type="hidden">
+            <div id="between-to-dropdown" class="autocomplete-list" hidden></div>
+          </div>
+
+          <div class="action-col">
+            <button type="button" class="btn-primary" id="btn-find-between">Find Trains &amp; Distance</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="between-result" class="result-area">
+        <div class="empty-state">
+          <h2>Find Trains &amp; Shortest Rail Distance Between Two Stations</h2>
+          <p>Lists direct trains between your selected stations along with travel distances, historical delays, and the shortest rail route.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== DELAY CSV MODAL ==================== -->
+  <div id="delay-modal" class="modal-backdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="delay-modal-title">
+      <div class="modal-head">
+        <h2 id="delay-modal-title">Historical Delay Dataset (CSV)</h2>
+        <button type="button" class="icon-close" id="close-delay-modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">
+          Upload a historical delay CSV to compute past average arrival delays alongside live running status.
+        </p>
+        <div class="schema-box">
+          <strong>Supported CSV schemas:</strong><br>
+          1) <code>train, date, station, arr_delay</code> (optional <code>dep_delay</code>)<br>
+          2) <code>Date, Train No., Code, Dist., Sch. Arr., Act. Arr., Sch. Dep., Act. Dep.</code>
+        </div>
+        <div id="delay-modal-status" class="modal-status" hidden></div>
+        <form id="delay-upload-form" class="upload-form">
+          <input type="file" id="delay-file-input" accept=".csv" required>
+          <div class="modal-actions">
+            <button type="submit" class="btn-primary" id="btn-upload-submit">Upload &amp; Compute Delays</button>
+            <button type="button" class="btn-secondary" id="btn-clear-delays" hidden>Unload Delay Data</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>Indian Railways Schedule, Distance &amp; Live Delay Enquiry</span>
+      <span id="footer-delay-note"></span>
+    </div>
+  </footer>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
